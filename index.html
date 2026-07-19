@@ -1,0 +1,592 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<title>Mini RAG Conversacional com Variações</title>
+
+<script src="https://cdn.jsdelivr.net/npm/fuse.js@7.0.0"></script>
+
+<style>
+  body {
+    font-family: Arial, sans-serif;
+    background: #f3f4f6;
+    padding: 30px;
+  }
+
+  h2 {
+    text-align: center;
+  }
+
+  #chat {
+    width: 760px;
+    max-width: 100%;
+    height: 430px;
+    margin: 20px auto;
+    padding: 15px;
+    background: white;
+    border: 1px solid #ccc;
+    overflow-y: auto;
+    border-radius: 10px;
+  }
+
+  .mensagem {
+    margin-bottom: 14px;
+    padding: 12px;
+    border-radius: 10px;
+    line-height: 1.4;
+  }
+
+  .usuario {
+    background: #dbeafe;
+    text-align: right;
+  }
+
+  .bot {
+    background: #e5e7eb;
+    text-align: left;
+  }
+
+  .fonte {
+    font-size: 12px;
+    color: #444;
+    margin-top: 10px;
+    border-top: 1px solid #bbb;
+    padding-top: 8px;
+  }
+
+  #area-input {
+    width: 760px;
+    max-width: 100%;
+    margin: 0 auto;
+    display: flex;
+    gap: 10px;
+  }
+
+  #pergunta {
+    flex: 1;
+    padding: 12px;
+    font-size: 16px;
+  }
+
+  button {
+    padding: 12px 20px;
+    font-size: 16px;
+    cursor: pointer;
+  }
+</style>
+</head>
+
+<body>
+
+<h2>Mini RAG Conversacional com Variações</h2>
+
+<div id="chat"></div>
+
+<div id="area-input">
+  <input
+    id="pergunta"
+    placeholder="Digite sua mensagem..."
+  >
+
+  <button onclick="enviarMensagem()">
+    Enviar
+  </button>
+</div>
+
+<script>
+const documentos = [
+  {
+    id: 1,
+    categoria: "empresa",
+    titulo: "Fundação da empresa",
+    texto: "A empresa foi fundada em 2010."
+  },
+  {
+    id: 2,
+    categoria: "garantia",
+    titulo: "Garantia do produto X",
+    texto: "O produto X tem garantia de 24 meses."
+  },
+  {
+    id: 3,
+    categoria: "garantia",
+    titulo: "Garantia do produto Y",
+    texto: "O produto Y tem garantia de 12 meses."
+  },
+  {
+    id: 4,
+    categoria: "suporte",
+    titulo: "Funcionamento do suporte",
+    texto: "O suporte funciona de segunda a sexta, das 8h às 18h."
+  },
+  {
+    id: 5,
+    categoria: "frete",
+    titulo: "Frete grátis",
+    texto: "O frete é grátis para compras acima de R$100."
+  },
+  {
+    id: 6,
+    categoria: "pagamento",
+    titulo: "Formas de pagamento",
+    texto: "A loja aceita Pix, cartão de crédito e boleto."
+  },
+  {
+    id: 7,
+    categoria: "troca",
+    titulo: "Política de troca",
+    texto: "O cliente pode solicitar troca em até 7 dias após o recebimento."
+  },
+  {
+    id: 8,
+    categoria: "cancelamento",
+    titulo: "Cancelamento de pedido",
+    texto: "O cancelamento do pedido pode ser solicitado antes do envio."
+  },
+  {
+    id: 9,
+    categoria: "entrega",
+    titulo: "Prazo de entrega",
+    texto: "O prazo de entrega varia de 5 a 10 dias úteis, dependendo da região."
+  },
+  {
+    id: 10,
+    categoria: "atendimento",
+    titulo: "Canais de atendimento",
+    texto: "O atendimento ao cliente pode ser feito por WhatsApp, e-mail ou telefone."
+  }
+];
+
+const fuse = new Fuse(documentos, {
+  keys: ["texto", "categoria", "titulo"],
+  includeScore: true,
+  threshold: 0.45
+});
+
+let historico = [];
+let ultimoContexto = null;
+
+const variacoes = {
+  saudacao: [
+    "Oi! Pode mandar sua pergunta. Se ela tiver relação com a base, eu consulto os documentos.",
+    "Olá! Pode perguntar. Eu consigo conversar e também buscar informações na base cadastrada.",
+    "Fala! Me diga o que você quer saber. Se tiver algo nos documentos, eu uso como referência.",
+    "Oi, tudo certo! Pode enviar sua pergunta que eu tento responder usando a base quando for necessário."
+  ],
+
+  agradecimento: [
+    "De nada! Pode mandar outra pergunta.",
+    "Tranquilo! Se quiser, continue perguntando.",
+    "Disponha! Estou por aqui para responder.",
+    "Valeu! Pode enviar a próxima."
+  ],
+
+  despedida: [
+    "Até mais! Quando quiser, é só voltar.",
+    "Falou! Volte quando precisar.",
+    "Até! Se tiver outra dúvida depois, pode perguntar.",
+    "Certo, até a próxima!"
+  ],
+
+  ajuda: [
+    "Eu consigo responder sobre empresa, garantia, suporte, frete, pagamento, troca, cancelamento, entrega e atendimento.",
+    "Minha base tem informações sobre fundação da empresa, produtos, garantia, frete, suporte e atendimento.",
+    "Você pode perguntar sobre garantia dos produtos, formas de pagamento, prazo de entrega, suporte, troca ou cancelamento.",
+    "Atualmente, os documentos cadastrados tratam de empresa, produtos, suporte, frete, pagamento, troca, cancelamento, entrega e atendimento."
+  ],
+
+  aberturaRAG: [
+    "Pelo que encontrei na base,",
+    "Consultando os documentos,",
+    "De acordo com a informação cadastrada,",
+    "A base informa que",
+    "Encontrei esta informação nos documentos:",
+    "Com base no conteúdo recuperado,"
+  ],
+
+  respostaDireta: [
+    "respondendo diretamente:",
+    "em termos simples:",
+    "de forma objetiva:",
+    "resumindo:",
+    "ou seja:"
+  ],
+
+  relacionados: [
+    "Também encontrei informações relacionadas:",
+    "Além disso, a base trouxe estes dados próximos:",
+    "Outras informações parecidas encontradas foram:",
+    "A busca também retornou estes pontos:"
+  ],
+
+  semResultado: [
+    "Não encontrei uma informação confiável na base para responder isso.",
+    "Não achei nenhum documento suficientemente próximo dessa pergunta.",
+    "A base local não trouxe um resultado seguro para essa questão.",
+    "Não encontrei contexto cadastrado que responda bem a essa pergunta."
+  ],
+
+  continuacao: [
+    "Voltando ao assunto anterior,",
+    "Sobre o que falamos antes,",
+    "Retomando o contexto anterior,",
+    "Considerando a informação anterior,"
+  ],
+
+  explicacao: [
+    "isso significa que",
+    "em outras palavras,",
+    "na prática,",
+    "dito de forma simples,"
+  ]
+};
+
+// Natural + RAG
+
+
+const templatesPorCategoria = {
+  garantia: [
+    "Sobre garantia, encontrei o seguinte: {texto}",
+    "A informação cadastrada sobre garantia é: {texto}",
+    "No caso da garantia, a base diz que {texto}",
+    "A consulta retornou uma informação de garantia: {texto}"
+  ],
+
+  frete: [
+    "Sobre frete, a base informa que {texto}",
+    "Encontrei esta regra de frete: {texto}",
+    "A política de frete cadastrada diz que {texto}",
+    "A informação recuperada sobre frete foi: {texto}"
+  ],
+
+  suporte: [
+    "Sobre o suporte, encontrei que {texto}",
+    "O documento de suporte informa: {texto}",
+    "A base indica o seguinte sobre atendimento de suporte: {texto}",
+    "A informação de suporte recuperada foi: {texto}"
+  ],
+
+  pagamento: [
+    "Sobre pagamento, consta na base que {texto}",
+    "As formas de pagamento cadastradas aparecem assim: {texto}",
+    "A informação encontrada sobre pagamento foi: {texto}",
+    "Consultando a base de pagamento, encontrei: {texto}"
+  ],
+
+  troca: [
+    "Sobre troca, encontrei esta informação: {texto}",
+    "A política de troca cadastrada diz que {texto}",
+    "No caso de troca, a base informa: {texto}",
+    "A informação recuperada sobre troca foi: {texto}"
+  ],
+
+  cancelamento: [
+    "Sobre cancelamento, a base informa que {texto}",
+    "A regra de cancelamento cadastrada diz: {texto}",
+    "Encontrei esta informação sobre cancelamento: {texto}",
+    "No documento de cancelamento, consta que {texto}"
+  ],
+
+  entrega: [
+    "Sobre entrega, encontrei que {texto}",
+    "A informação cadastrada sobre entrega foi: {texto}",
+    "O documento de entrega informa: {texto}",
+    "Quanto ao prazo de entrega, a base diz que {texto}"
+  ],
+
+  atendimento: [
+    "Sobre atendimento, encontrei esta informação: {texto}",
+    "A base informa o seguinte sobre atendimento: {texto}",
+    "Os canais de atendimento aparecem assim na base: {texto}",
+    "A informação recuperada sobre atendimento foi: {texto}"
+  ],
+
+  empresa: [
+    "Sobre a empresa, encontrei que {texto}",
+    "A informação cadastrada sobre a empresa é: {texto}",
+    "No documento da empresa, consta que {texto}",
+    "A base informa o seguinte sobre a empresa: {texto}"
+  ],
+
+  padrao: [
+    "Encontrei na base: {texto}",
+    "A informação recuperada foi: {texto}",
+    "De acordo com os documentos: {texto}",
+    "O conteúdo mais próximo encontrado foi: {texto}"
+  ]
+};
+
+function sortear(lista) {
+  return lista[Math.floor(Math.random() * lista.length)];
+}
+
+function aplicarTemplate(template, dados) {
+  return template.replace("{texto}", dados.texto);
+}
+
+function adicionarMensagem(autor, texto, tipo, fontes = null) {
+  const chat = document.getElementById("chat");
+
+  const div = document.createElement("div");
+  div.classList.add("mensagem", tipo);
+
+  let conteudo = `<strong>${autor}:</strong><br>${texto}`;
+
+  if (fontes && fontes.length > 0) {
+    conteudo += `<div class="fonte"><strong>Fontes usadas:</strong><br>`;
+
+    fontes.forEach((fonte, index) => {
+      conteudo += `
+        <br>
+        <strong>${index + 1}. ${fonte.titulo}</strong><br>
+        Categoria: ${fonte.categoria}<br>
+        Texto: ${fonte.texto}<br>
+        Score: ${fonte.score.toFixed(3)}
+      `;
+    });
+
+    conteudo += `</div>`;
+  }
+
+  div.innerHTML = conteudo;
+  chat.appendChild(div);
+  chat.scrollTop = chat.scrollHeight;
+
+  historico.push({
+    autor,
+    texto
+  });
+}
+
+function normalizar(texto) {
+  return texto
+    .toLowerCase()
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "");
+}
+
+// Saudações 
+
+
+function ehSaudacao(texto) {
+  const t = normalizar(texto);
+
+  return (
+    t === "oi" ||
+    t === "ola" ||
+    t.includes("bom dia") ||
+    t.includes("boa tarde") ||
+    t.includes("boa noite") ||
+    t.includes("e ai") ||
+    t.includes("tudo bem")
+  );
+}
+
+function ehAgradecimento(texto) {
+  const t = normalizar(texto);
+
+  return (
+    t.includes("obrigado") ||
+    t.includes("obrigada") ||
+    t.includes("valeu") ||
+    t.includes("show") ||
+    t.includes("blz") ||
+    t.includes("beleza")
+  );
+}
+
+function ehDespedida(texto) {
+  const t = normalizar(texto);
+
+  return (
+    t.includes("tchau") ||
+    t.includes("ate mais") ||
+    t.includes("falou")
+  );
+}
+
+function ehPedidoDeAjuda(texto) {
+  const t = normalizar(texto);
+
+  return (
+    t.includes("o que voce sabe") ||
+    t.includes("sobre o que") ||
+    t.includes("ajuda") ||
+    t.includes("quais perguntas")
+  );
+}
+
+function ehContinuacao(texto) {
+  const t = normalizar(texto);
+
+  return (
+    t.includes("explique melhor") ||
+    t.includes("me explique") ||
+    t.includes("fale mais") ||
+    t.includes("detalhe") ||
+    t.includes("como assim") ||
+    t.includes("nao entendi") ||
+    t.includes("isso") ||
+    t.includes("esse assunto") ||
+    t.includes("sobre isso")
+  );
+}
+
+function responderConversaNormal(pergunta) {
+  if (ehSaudacao(pergunta)) {
+    return sortear(variacoes.saudacao);
+  }
+
+  if (ehAgradecimento(pergunta)) {
+    return sortear(variacoes.agradecimento);
+  }
+
+  if (ehDespedida(pergunta)) {
+    return sortear(variacoes.despedida);
+  }
+
+  if (ehPedidoDeAjuda(pergunta)) {
+    return sortear(variacoes.ajuda);
+  }
+
+  return null;
+}
+
+function buscarDocumentos(pergunta) {
+  const resultados = fuse.search(pergunta);
+
+  const bonsResultados = resultados
+    .filter(resultado => resultado.score <= 0.45)
+    .slice(0, 3)
+    .map(resultado => {
+      return {
+        id: resultado.item.id,
+        titulo: resultado.item.titulo,
+        categoria: resultado.item.categoria,
+        texto: resultado.item.texto,
+        score: resultado.score
+      };
+    });
+
+  return bonsResultados;
+}
+
+function gerarRespostaRAG(pergunta, fontes) {
+  if (fontes.length === 0) {
+    return sortear(variacoes.semResultado) +
+      "<br><br>" +
+      "Você pode tentar reformular a pergunta ou adicionar mais documentos à base.";
+  }
+
+  const principal = fontes[0];
+
+  const listaTemplates =
+    templatesPorCategoria[principal.categoria] || templatesPorCategoria.padrao;
+
+  let resposta = aplicarTemplate(
+    sortear(listaTemplates),
+    principal
+  );
+
+  resposta += "<br><br>";
+  resposta += sortear(variacoes.respostaDireta) + " ";
+  resposta += principal.texto;
+
+  if (fontes.length > 1) {
+    resposta += "<br><br>";
+    resposta += sortear(variacoes.relacionados) + "<br>";
+
+    for (let i = 1; i < fontes.length; i++) {
+      resposta += "- " + fontes[i].texto + "<br>";
+    }
+  }
+
+  return resposta;
+}
+
+function gerarRespostaComUltimoContexto(pergunta) {
+  if (!ultimoContexto) {
+    return null;
+  }
+
+  const texto = ultimoContexto.texto;
+  const categoria = ultimoContexto.categoria;
+
+  let resposta = "";
+
+  resposta += sortear(variacoes.continuacao) + " ";
+  resposta += `o tema era <strong>${categoria}</strong>.<br><br>`;
+
+  resposta += sortear(variacoes.explicacao) + " ";
+  resposta += texto.toLowerCase();
+
+  return resposta;
+}
+
+function enviarMensagem() {
+  const input = document.getElementById("pergunta");
+  const pergunta = input.value.trim();
+
+  if (pergunta === "") {
+    return;
+  }
+
+  adicionarMensagem("Você", pergunta, "usuario");
+
+  const respostaConversa = responderConversaNormal(pergunta);
+
+  if (respostaConversa !== null) {
+    adicionarMensagem("Bot", respostaConversa, "bot");
+    input.value = "";
+    return;
+  }
+
+  if (ehContinuacao(pergunta) && ultimoContexto !== null) {
+    const respostaContinuacao = gerarRespostaComUltimoContexto(pergunta);
+
+    adicionarMensagem(
+      "Bot",
+      respostaContinuacao,
+      "bot",
+      [
+        {
+          titulo: ultimoContexto.titulo,
+          categoria: ultimoContexto.categoria,
+          texto: ultimoContexto.texto,
+          score: ultimoContexto.score
+        }
+      ]
+    );
+
+    input.value = "";
+    return;
+  }
+
+  const fontes = buscarDocumentos(pergunta);
+
+  if (fontes.length > 0) {
+    ultimoContexto = fontes[0];
+  }
+
+  const respostaRAG = gerarRespostaRAG(pergunta, fontes);
+
+  adicionarMensagem("Bot", respostaRAG, "bot", fontes);
+
+  input.value = "";
+}
+
+document.getElementById("pergunta").addEventListener("keydown", function(event) {
+  if (event.key === "Enter") {
+    enviarMensagem();
+  }
+});
+
+adicionarMensagem(
+  "Bot",
+  "Olá! Eu sou um mini chat com RAG simples. Posso conversar normalmente e responder com base nos documentos cadastrados.",
+  "bot"
+);
+</script>
+
+</body>
+</html>
